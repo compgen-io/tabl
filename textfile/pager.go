@@ -24,6 +24,8 @@ type TextPager struct {
 	colNames      []string
 	colWidth      []int
 	lines         *list.List
+	bufferBytes   uint64
+	maxBytes      uint64
 	topRow        *list.Element
 	activeRow     int
 	leftCol       int
@@ -82,7 +84,7 @@ func (tv *TextPager) load() {
 	// headerIdx := -1
 	// we will need to auto-determine the column widths
 
-	for i := 0; i < linesForEstimation; {
+	for i := 0; i < linesForEstimation && (tv.maxBytes == 0 || tv.bufferBytes < tv.maxBytes); {
 		line, err = tv.txt.ReadLine()
 		if err != nil {
 			// fmt.Printf("Got an err: %s, (line: %v)\n", err, line)
@@ -134,7 +136,7 @@ func (tv *TextPager) load() {
 			}
 		}
 
-		tv.lines.PushBack(line)
+		tv.appendLine(line)
 
 		for j := 0; j < len(line.Values); j++ {
 			r := []rune(line.Values[j] + "   ")
@@ -326,7 +328,7 @@ ESC to hide help text
 						if err != nil {
 							break
 						}
-						tv.lines.PushBack(l)
+						tv.appendLine(l)
 					}
 				}
 				if cancelled {
@@ -340,9 +342,6 @@ ESC to hide help text
 					tv.topRow = origTop
 					tv.activeRow = origActive
 				} else {
-					for tv.lines.Len() > maxLines {
-						tv.lines.Remove(tv.lines.Front())
-					}
 					tv.searchQuery = query
 					state = "view"
 					tv.updateTable(tbl)
@@ -594,7 +593,7 @@ ESC to hide help text
 						if err != nil {
 							break
 						}
-						tv.lines.PushBack(l)
+						tv.appendLine(l)
 					}
 					if e.Next() != nil {
 						e = e.Next()
@@ -635,9 +634,6 @@ ESC to hide help text
 
 				tv.updateTable(tbl)
 				ui.Render(tbl)
-				for tv.lines.Len() > maxLines {
-					tv.lines.Remove(tv.lines.Front())
-				}
 
 			case "b":
 				// back a page
@@ -671,9 +667,6 @@ ESC to hide help text
 
 				tv.updateTable(tbl)
 				ui.Render(tbl)
-				for tv.lines.Len() > maxLines {
-					tv.lines.Remove(tv.lines.Front())
-				}
 			case "k", "<Up>":
 				// up a line
 				tv.activeRow--
@@ -759,12 +752,7 @@ ESC to hide help text
 						if err != nil {
 							break
 						}
-						tv.lines.PushBack(l)
-					}
-				}
-				if found {
-					for tv.lines.Len() > maxLines {
-						tv.lines.Remove(tv.lines.Front())
+						tv.appendLine(l)
 					}
 				}
 				tv.updateTable(tbl)
@@ -786,7 +774,35 @@ var activeStyle ui.Style = ui.NewStyle(ui.ColorClear, ui.ColorClear, ui.Modifier
 var headerStyle ui.Style = ui.NewStyle(ui.ColorClear, ui.ColorClear, ui.ModifierBold|ui.ModifierUnderline)
 var markedStyle ui.Style = ui.NewStyle(ui.ColorGreen, ui.ColorClear, ui.ModifierBold|ui.ModifierReverse)
 
+// WithBufferBytes sets a raw byte budget in place of the default line limit.
+// A zero budget restores the line limit.
+func (tv *TextPager) WithBufferBytes(limit uint64) *TextPager {
+	tv.maxBytes = limit
+	return tv
+}
+
+func (tv *TextPager) appendLine(line *TextRecord) {
+	tv.lines.PushBack(line)
+	tv.bufferBytes += uint64(line.ByteSize)
+}
+
+// Keep the current screen and any unread lookahead, even if a single
+// record exceeds the budget. A stream cannot rewind to recover them.
+func (tv *TextPager) trimHistory() {
+	for front := tv.lines.Front(); front != nil && front != tv.topRow; front = tv.lines.Front() {
+		if tv.maxBytes > 0 {
+			if tv.bufferBytes <= tv.maxBytes {
+				break
+			}
+		} else if tv.lines.Len() <= maxLines {
+			break
+		}
+		tv.bufferBytes -= uint64(tv.lines.Remove(front).(*TextRecord).ByteSize)
+	}
+}
+
 func (tv *TextPager) updateTable(tbl *widgets.Table) {
+	defer tv.trimHistory()
 	var showCols []int
 	if support.BoolSum(tv.colSticky) > 0 {
 		showCols = make([]int, len(tv.colNames)+1)
@@ -950,7 +966,7 @@ func (tv *TextPager) updateTable(tbl *widgets.Table) {
 			if err != nil {
 				break
 			}
-			tv.lines.PushBack(l)
+			tv.appendLine(l)
 		}
 		e = e.Next()
 	}

@@ -8,7 +8,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var lessBufferBytes uint64
+
 func init() {
+	lessCmd.Flags().Uint64Var(&lessBufferBytes, "buffer-bytes", 0, "Scrollback budget in raw bytes (0 uses the default line limit)")
 	// lessCmd.Flags().BoolVarP(&ShowLineNum, "show-linenum", "L", false, "Show line number")
 	lessCmd.Flags().BoolVar(&NoHeader, "no-header", false, "File has no header")
 	lessCmd.Flags().BoolVar(&HeaderComment, "header-comment", false, "The header is the last commented line")
@@ -43,6 +46,7 @@ var lessCmd = &cobra.Command{
 
 		textfile.NewTextPager(txt).
 			WithShowLineNum(ShowLineNum).
+			WithBufferBytes(lessBufferBytes).
 			WithMaxWidth(MaxWidth).
 			WithMinWidth(MinWidth).
 			Show()

@@ -6,6 +6,8 @@ This is going to be a whole port over from an earlier Python package: [tabutils]
 
 For more information, see here: [https://compgen.io/tabl](https://compgen.io/tabl).
 
+By default, `tabl less` buffers up to 20,000 rows. Use `tabl less --buffer-bytes 8388608 data.tsv` to budget 8 MiB of raw record data instead. The pager discards the oldest scrollback first. Visible rows and unread rows (including search lookahead) are retained even if they exceed the budget. This is not a process memory limit.
+
 Note: The `tabl less` pager forces 256-color output to keep formatting/colors consistent on terminals like tmux/screen (especially on RHEL8).
 
 ## Parquet
