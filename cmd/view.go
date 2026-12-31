@@ -18,6 +18,7 @@ func init() {
 	viewCmd.Flags().BoolVar(&NoHeader, "no-header", false, "File has no header")
 	viewCmd.Flags().IntVar(&MinWidth, "min", 0, "Minimum column width")
 	viewCmd.Flags().IntVar(&MaxWidth, "max", 0, "Maximum column width")
+	viewCmd.Flags().IntVar(&WidthPct, "width-pct", textfile.DefaultWidthPercentile, widthPctHelp)
 	rootCmd.AddCommand(viewCmd)
 }
 
@@ -31,7 +32,7 @@ var viewCmd = &cobra.Command{
 				return fmt.Errorf("Missing file: %s", args[0])
 			}
 		}
-		return nil
+		return checkWidthPct()
 	},
 	Run: func(cmd *cobra.Command, args []string) {
 		if len(args) == 0 {
@@ -47,6 +48,7 @@ var viewCmd = &cobra.Command{
 			WithShowLineNum(ShowLineNum).
 			WithMaxWidth(MaxWidth).
 			WithMinWidth(MinWidth).
+			WithWidthPercentile(WidthPct).
 			WriteFile(os.Stdout)
 	},
 }
