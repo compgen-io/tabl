@@ -34,8 +34,24 @@ var ShowLineNum bool
 // MinWidth -- minimum column width
 var MinWidth int = 0
 
-// MaxWidth -- minimum column width
+// MaxWidth -- maximum column width
 var MaxWidth int = 0
+
+// WidthPct -- size columns to fit this percent of their values
+var WidthPct int = textfile.DefaultWidthPercentile
+
+// Expand -- start the pager in expand mode
+var Expand bool
+
+const widthPctHelp = "Size each column to fit this percent of its values (100 = widest value)"
+
+// checkWidthPct validates --width-pct
+func checkWidthPct() error {
+	if WidthPct < 1 || WidthPct > 100 {
+		return fmt.Errorf("--width-pct must be between 1 and 100")
+	}
+	return nil
+}
 
 var (
 	rootCmd = &cobra.Command{

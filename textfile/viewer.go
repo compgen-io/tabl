@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-
-	"github.com/compgen-io/tabl/support"
 )
 
 const linesForEstimation int = 10000
@@ -21,6 +19,7 @@ type TextViewer struct {
 	maxWidth     int
 	colNames     []string
 	colWidth     []int
+	widthPct     int
 	wroteHeader  bool
 }
 
@@ -35,7 +34,15 @@ func NewTextViewer(f RecordReader) *TextViewer {
 		maxWidth:     0,
 		colNames:     nil,
 		colWidth:     nil,
+		widthPct:     DefaultWidthPercentile,
 	}
+}
+
+// WithWidthPercentile - size each column to fit this percent of its values
+// (100 = the widest value)
+func (tv *TextViewer) WithWidthPercentile(pct int) *TextViewer {
+	tv.widthPct = pct
+	return tv
 }
 
 // WithShowLineNum - set showing line numbers
@@ -68,6 +75,7 @@ func (tv *TextViewer) WriteFile(out io.Writer) {
 	var err error = nil
 
 	lines := list.New()
+	est := newWidthEstimator(runeCount)
 
 	// we will need to auto-determine the column widths
 
@@ -82,58 +90,17 @@ func (tv *TextViewer) WriteFile(out io.Writer) {
 			continue
 		}
 
-		if tv.colNames == nil {
-			tv.colNames = make([]string, len(tv.txt.GetHeader()))
-			copy(tv.colNames, tv.txt.GetHeader())
-			tv.colWidth = make([]int, len(tv.txt.GetHeader()))
-
-			for j := 0; j < len(tv.txt.GetHeader()); j++ {
-				r := []rune(tv.txt.GetHeader()[j] + "   ")
-				tv.colWidth[j] = support.MaxInt(tv.minWidth, tv.colWidth[j], len(r))
-				if tv.maxWidth > 0 {
-					tv.colWidth[j] = support.MinInt(tv.colWidth[j], tv.maxWidth)
-				}
-			}
-		}
-
-		if len(tv.colNames) < len(tv.txt.GetHeader()) {
-			tv.colNames = make([]string, len(tv.txt.GetHeader()))
-			copy(tv.colNames, tv.txt.GetHeader())
-			newWidths := make([]int, len(tv.txt.GetHeader()))
-			copy(newWidths, tv.colWidth)
-			tv.colWidth = newWidths
-
-			for j := 0; j < len(tv.txt.GetHeader()); j++ {
-				r := []rune(tv.txt.GetHeader()[j] + "   ")
-				tv.colWidth[j] = support.MaxInt(tv.minWidth, tv.colWidth[j], len(r))
-				if tv.maxWidth > 0 {
-					tv.colWidth[j] = support.MinInt(tv.colWidth[j], tv.maxWidth)
-				}
-			}
-		}
-
-		if tv.colWidth == nil {
-			tv.colWidth = make([]int, len(line.Values))
-			for j := 0; j < len(tv.colWidth); j++ {
-				tv.colWidth[j] = 0
-			}
-		}
-		if len(tv.colWidth) < len(line.Values) {
-			newWidths := make([]int, len(line.Values))
-			for j := 0; j < len(newWidths); j++ {
-				newWidths[j] = 0
-			}
-			copy(newWidths, tv.colWidth)
-			tv.colWidth = newWidths
-		}
-		for j, v := range line.Values {
-			r := []rune(v)
-			tv.colWidth[j] = support.MaxInt(tv.minWidth, tv.colWidth[j], len(r))
-			if tv.maxWidth > 0 {
-				tv.colWidth[j] = support.MinInt(tv.colWidth[j], tv.maxWidth)
-			}
-		}
+		est.add(line.Values)
 	}
+
+	tv.colNames = tv.txt.GetHeader()
+	// the header gets 3 spaces of padding, values none (they are followed by "| ")
+	tv.colWidth = est.widths(tv.colNames, widthOpts{
+		pct:       tv.widthPct,
+		minWidth:  tv.minWidth,
+		maxWidth:  tv.maxWidth,
+		headerPad: 3,
+	})
 
 	e := lines.Front()
 	for i := 0; i < lines.Len(); i++ {
@@ -213,6 +180,12 @@ func (tv *TextViewer) writeLine(out io.Writer, line *TextRecord) {
 
 		// fmt.Fprintf(os.Stderr, "[%d] %s", i, v)
 		r := []rune(v)
+
+		if i >= len(tv.colWidth) {
+			// a row wider than any row used to size the columns
+			fmt.Fprint(out, v+" ")
+			continue
+		}
 
 		s := fmt.Sprintf("%%-%ds", tv.colWidth[i])
 		if len(r) <= tv.colWidth[i] {

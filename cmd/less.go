@@ -17,6 +17,8 @@ func init() {
 	lessCmd.Flags().StringVar(&NAString, "na", "", "Value shown for NULL cells (Parquet)")
 	lessCmd.Flags().IntVar(&MinWidth, "min", 0, "Minimum column width")
 	lessCmd.Flags().IntVar(&MaxWidth, "max", 0, "Maximum column width")
+	lessCmd.Flags().IntVar(&WidthPct, "width-pct", textfile.DefaultWidthPercentile, widthPctHelp)
+	lessCmd.Flags().BoolVar(&Expand, "expand", false, "Start in expand mode: narrow columns, the highlighted one full width (toggle with 'e')")
 	rootCmd.AddCommand(lessCmd)
 }
 
@@ -30,7 +32,7 @@ var lessCmd = &cobra.Command{
 				return fmt.Errorf("Missing file: %s", args[0])
 			}
 		}
-		return nil
+		return checkWidthPct()
 	},
 	Run: func(cmd *cobra.Command, args []string) {
 		if len(args) == 0 {
@@ -45,6 +47,8 @@ var lessCmd = &cobra.Command{
 			WithShowLineNum(ShowLineNum).
 			WithMaxWidth(MaxWidth).
 			WithMinWidth(MinWidth).
+			WithWidthPercentile(WidthPct).
+			WithExpand(Expand).
 			Show()
 	},
 }
